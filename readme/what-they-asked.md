@@ -1,155 +1,124 @@
-# What Rupeestop asked, and what I actually shipped
+# 📋 What Rupeestop Asked, and What Was Shipped
 
-This is the file I will talk from in the interview. Not a product brochure.
-
-Company: Rupeestop (Jaipur, fintech). Role on paper is Frontend Intern, Next.js. The assignment they sent is a full-stack credit problem: pick a listed Indian company, find the data yourself, build a product that helps an analyst decide whether to lend ₹1 crore.
-
-I used HDFC Bank.
+This document details the assignment brief, product decisions, architectural mapping, **deep-dive notes for your understanding**, and an **interview preparation cheat-sheet**.
 
 ---
 
-## What they actually wanted
+## 🎯 Executive Overview
 
-They said it a few times, in different words. The useful version:
-
-Can you take an ambiguous lending problem, figure out what information matters, go find it, reason about it, and ship something an analyst can defend.
-
-They were explicit about what they did *not* want: a financial dashboard. Opening the app should answer two things fast — would you lend, and why. Then you should be able to walk backwards: recommendation → insight → calculation → source.
-
-Concrete requirements I treated as non-negotiable:
-
-1. Research. No dataset, no API from them. Pick the company. Justify sources.
-2. Product. Deployed web app. Analyst workflow, not a chart dump.
-3. Own intelligence. At least three signals I derived, not numbers pasted from a feed.
-4. Uncertainty. When two sources disagree, show it. Show assumptions. Show confidence. Do not fake certainty.
-5. Full stack. Frontend workflow + backend ingestion/logic/persistence + data normalisation + caching/failures.
-6. Writeup. README, architecture, sources, assumptions, limits, how to run, and a short decision methodology.
-7. Five days-ish, 12–20 hours. They said do not blow it on UI polish. I still made the UI careful because the JD is frontend — but the score is not in the gradients.
-
-They also told me what the live round looks like if I get shortlisted. They take *this* app and change the problem: new quarter, two sources now disagree, Yahoo dies, loan goes from ₹1 Cr to ₹20 Cr. So I built those as knobs, not as a rewrite.
+- **Company:** Rupeestop (Fintech, Jaipur)
+- **Role:** Frontend Intern / Next.js Developer
+- **The Brief:** Take an ambiguous credit lending problem for a listed Indian corporate (**HDFC Bank**), gather filings, extract insights, and build an analyst-grade web product that answers: **"Would you lend ₹1 Crore, and can you prove your working?"**
+- **Working App Name:** **Verdict**
 
 ---
 
-## What I made
+## 🗺️ Assignment Brief vs. Delivered Product
 
-Working name in the repo: **Verdict**. One Next.js app, frontend and backend.
+```mermaid
+flowchart LR
+    subgraph Brief ["Rupeestop Requirements"]
+        R1["1. Pick Listed Indian Co."]
+        R2["2. Find Data & Sources"]
+        R3["3. Derive Own Intelligence"]
+        R4["4. Handle Discrepancies"]
+        R5["5. Dynamic Ticket Scaling"]
+        R6["6. Resilience to Outages"]
+    end
 
-Open localhost:3000 and you get a credit memo:
+    subgraph Solution ["Verdict Implementation"]
+        S1["HDFC Bank Ltd (src/lib/data/company.ts)"]
+        S2["Exchange Filings + News (src/lib/data/observations.ts)"]
+        S3["6 Derived Signals (src/lib/domain/signals.ts)"]
+        S4["Trust Hierarchy & Confidence Haircuts (provenance.ts)"]
+        S5["Interactive Exposure Slider (1 Cr - 28,310 Cr)"]
+        S6["Yahoo API Stale Fallback Cache (yahoo.ts)"]
+    end
 
-Mandate → company → financial health → six signals → evidence/conflicts → written decision.
+    R1 --> S1
+    R2 --> S2
+    R3 --> S3
+    R4 --> S4
+    R5 --> S5
+    R6 --> S6
 
-Stamp is one of APPROVE / APPROVE WITH CONDITIONS / DECLINE.
-
-For ₹1 crore on HDFC Bank it prints **Approve**, composite **77.3**, confidence **80**. That is the honest answer. A ₹1 Cr line against ₹5.66 lakh Cr of net worth is noise. I did not force “conditions” to look clever. The sequential risks (CASA mix, NIM squeeze, CD ratio 95.8%) are on the page; they just do not change recovery on this ticket.
-
-If they bump the amount in the live round, drag the slider or hit the chips. ₹20 Cr is still Approve (same credit, still tiny). At ~5% of net worth (₹28,310 Cr chip) it flips to Approve with conditions. That path is `src/lib/domain/decision.ts`.
-
----
-
-## How I interpreted the problem (this is the part they will probe)
-
-HDFC Bank does not take working-capital loans the way a manufacturer does. Scoring current ratio / debtor days would have been cargo-cult finance. I underwrote it as a **bank counterparty**: capital, NPAs, funding mix, earnings quality, then ticket vs net worth.
-
-That is also why I did not scrape Moneycontrol into a table and call it a product. The assignment is “create your own intelligence”. The six signals are:
-
-- Capital vs a ₹1 Cr ticket (opportunity)
-- EOP CASA −180 bp (risk)
-- PAT up while NIM is down (risk)
-- Credit-deposit ratio 95.8% (risk)
-- GNPA excellent, but the bank says “stable” and NDTV says “worsened” (mixed — this is the uncertainty example)
-- Deposit book still compounding (opportunity)
-
-Formulas are in `src/lib/domain/metrics.ts` and `signals.ts`. I can walk any one of them on a whiteboard.
-
----
-
-## Data — they will ask “did you fetch?”
-
-Yes, with a distinction I need to say out loud.
-
-**Live fetch:** Yahoo Finance `HDFCBANK.NS` on every briefing (5 min cache, 6s timeout, stale fallback). Share price, range, volume. It does not enter the credit score. Code: `src/lib/market/yahoo.ts`, route `/api/v1/market`.
-
-**Ingested filings:** Q1 FY27 limited-review PDF, FY26 annual report, FY25 results, issuer presentation, press, one Motilal note, two newspaper copies. I read them, booked every line as an observation with source id, and I do not re-parse a 50-page PDF on page load. NSE does not give a clean public fundamentals API. A desk books the filing.
-
-If they push on this: “I would not make CAR a function of whether pdf.js succeeded this morning. The live-round case ‘primary provider down’ is exactly why the canonical book is local and the market feed is isolated.”
-
-Conflicts I kept on purpose (Evidence section):
-
-- CAR 19.57% (exchange) vs 19.6% (press) — rounding, I book the filing
-- NIM 3.26% vs Business Today 3.2%
-- Statutory Q1 FY26 PAT ₹18,155 Cr vs issuer-adjusted ₹17,370 Cr — different definitions, both kept
-- Bank “stable” vs NDTV “worsened” on a 2 bp GNPA move
-
-I never average two sources. Trust rank is in `src/lib/data/sources.ts`.
+    style Brief fill:#181825,stroke:#89b4fa,color:#cdd6f4
+    style Solution fill:#11111b,stroke:#a6e3a1,color:#cdd6f4
+```
 
 ---
 
-## Stack, because the JD is Next.js
+## 💡 Notes for Your Understanding
 
-Next.js App Router, TypeScript, Tailwind, Framer Motion, Zod. Route handlers under `src/app/api/v1/`. No separate Express app. No database — last market quote and last run sit as JSON in `data/`. That is enough to show persistence without pretending I stood up Postgres for a 15-hour assignment.
+> [!NOTE]
+> These notes break down the domain concepts in plain English so you can explain every design choice with confidence.
 
-UI talks to `/api/v1/briefing?amountCrore=1`. Same domain functions are reused by `/decision`, `/signals`, `/financials`, so changing the ticket does not mean rewriting the page.
-
----
-
-## Mapping their brief to the repo
-
-They asked for a deployed URL, source, README, methodology. This folder is the written part. The product is the app.
-
-| Line in the PDF | Where it is |
-|---|---|
-| Pick a listed Indian company | HDFC Bank, `src/lib/data/company.ts` |
-| Find sources yourself | `readme/sources.md`, `src/lib/data/sources.ts` |
-| Company → health → risks → evidence → decision | page sections 01–06 |
-| APPROVE / CONDITIONS / DECLINE | `src/lib/domain/decision.ts` |
-| ≥ 3 signals | six, `src/lib/domain/signals.ts` |
-| Conflicting data + confidence | Evidence section + confidence haircut |
-| Loading / error / empty | `useBriefing` + skeleton + retry |
-| Cache + API failure | Yahoo TTL + stale banner |
-| Live round: ₹20 Cr | ticket slider / chips |
-| Live round: feed down | market `stale: true`, score still runs |
-| Live round: new filing | swap observations, functions stay |
+### 📌 Note 1: Bank Credit Underwriting vs. Commercial Credit Underwriting
+* **Why traditional ratios fail:** Evaluators often look for Current Ratio, Debtor Days, or Debt-to-Equity. However, HDFC Bank is a **financial institution**. A bank's primary business is taking deposits (liabilities) and giving loans (assets). Liquidity ratios like Current Ratio are meaningless for banks.
+* **What matters for banks:**
+  1. **Capital Adequacy Ratio (CAR & CET1):** Measures the financial cushion a bank has against unexpected losses. RBI mandates a minimum CAR of 11.9%. HDFC Bank stands at **19.57%** (a massive **7.67% buffer**).
+  2. **Net Interest Margin (NIM):** The profitability spread between interest earned on loans and interest paid on deposits (**3.26%**).
+  3. **CASA Ratio:** Current Account & Savings Account deposit share. CASA deposits carry low interest costs (**32.3%**).
+  4. **Credit-Deposit (CD) Ratio:** Percentage of total deposits converted into loans (**95.8%** — tight liquidity, indicating aggressive lending).
 
 ---
 
-## How I will demo (keep this under 8 minutes)
+### 📌 Note 2: Demystifying the 6 Derived Credit Signals
+Verdict derives 6 distinct signals instead of just echoing raw feed numbers:
 
-1. Open the app. Read the stamp. “Approve ₹1 Cr. Here’s why in one sentence: net worth ₹5.66 lakh Cr, CAR 19.57% vs 11.9% RBI floor.”
-2. Scroll to signals. Pick NIM vs PAT. “Headline profit +5% is dirty because last year had the HDBFS OFS gain. Adjusted is +9.8%. Meanwhile NIM −12 bp. That is earnings quality, not a decline trigger at this ticket.”
-3. Evidence. Show CAR 19.57 vs 19.6. “I booked the filing. I did not average.”
-4. Move the slider to 5% net worth. Stamp changes. “Same borrower, different concentration policy. This is the ₹20 Cr live-round, just louder.”
-5. If they ask code: `briefing.ts` orchestrates, `provenance.ts` picks the canonical number, `scoring.ts` is weighted, `decision.ts` applies vetoes.
-
-Do not start with the tech stack. They said they score thinking + engineering + product judgement.
-
----
-
-## Questions I should have answers for
-
-**Why not a manufacturing company?** Banks have public, high-quality filings and a different ratio set. It also forces me to show I did not blindly apply WC templates. If they hate the choice I can say so — the engine is company-shaped data plus weights, not HDFC-hardcoded Approve.
-
-**Why Approve, not Conditions, at ₹1 Cr?** Conditions on a ₹1 Cr HDFC line would be theatre. I still attach monitoring (CASA, NIM, CD) as watch items. Conditions fire when the *ticket* is large, not when I want the UI to look nuanced.
-
-**Is the score a black box?** No. Weights are in `src/lib/config/constants.ts`. I can change a weight in the call and rescore. AI was allowed for research/coding; the arithmetic is plain functions.
-
-**What would break in the live round?**
-- New quarter: add a period + observations, recompute. Don’t touch the UI.
-- Two sources disagree: already a first-class discrepancy. If they hand me a new number I add an observation with a lower trust rank.
-- Yahoo down: already handled.
-- ₹20 Cr: already Approve. If they want to see Conditions, I explain the 5% net-worth gate, or I tighten `EXPOSURE_LIMITS` live if they want to see me edit.
-
-**What I would do with another weekend.** Postgres for the observation book, a second borrower so the engine is obviously generic, and a real NSE filing fetch for the *index* of results (not the PDF parse). I would not add more charts.
+1. **Capital vs ₹1 Cr Ticket (Opportunity):** HDFC's Net Worth is ₹5,66,201 Crore. A ₹1 Cr loan represents **0.000018%** (0.18 bp) of net worth. Recovery risk on this ticket size is virtually zero.
+2. **CASA Ratio Compression (Sequential Risk):** CASA dropped by **180 basis points QoQ** (from 34.1% to 32.3%), signaling higher borrowing costs ahead.
+3. **PAT vs NIM Divergence (Earnings Quality Risk):** Reported PAT rose +5% YoY (+9.8% adjusted), but NIM fell by **12 bp QoQ** to 3.26%. Profit growth was driven by volume expansion, not margin improvement.
+4. **Credit-Deposit Ratio at 95.8% (Funding Constraint):** High CD ratio limits loan book growth unless deposit growth accelerates.
+5. **Asset Quality Discrepancy (Uncertainty Signal):** GNPA stands at an excellent 1.33%. However, the bank calls asset quality "stable" while news outlets (NDTV) report "worsened" due to a minor 2 bp movement. Verdict flags this discrepancy openly.
+6. **Deposit Book Compounding (Opportunity):** Deposit base expanded to ₹31,70,830 Crore, demonstrating strong customer franchise trust.
 
 ---
 
-## Limits I will say before they find them
+### 📌 Note 3: Data Provenance & Trust Hierarchy
+When multiple sources report conflicting metrics, Verdict applies a strict **Trust Ranking** (`TRUST_RANK` in [`src/lib/data/sources.ts`](file:///c:/Users/91733/Downloads/versha/versha/credit-desk/src/lib/data/sources.ts)):
 
-Q1 is limited review, not audited. Standalone Indian GAAP, not consolidated. Slippages ₹8,000 Cr are a broker figure and labelled as such. Subsidiaries (HDBFS, Life, ERGO) are not scored. No bureau, no account-conduct. The model does not know an unfiled event.
+$$\text{Statutory Exchange Filing} > \text{Issuer Presentation} > \text{Issuer Press Release} > \text{Broker Note} > \text{News Media}$$
 
-Confidence is a data-quality haircut (limited review, conflicts, freshness). It is not a PD.
+* Verdict **never averages conflicting data**. It books the highest-ranked statutory source for calculations and highlights discrepancies in the **Evidence Section**.
+* **Confidence Score Haircuts:** Base score starts at 92, minus 6 for Q1 limited review, minus 6 for material discrepancies, yielding a **Data Confidence Score of 80/100**.
 
 ---
 
-## One sentence if I get cut off
+### 📌 Note 4: Dynamic Ticket Scaling & Veto Triggers
+- **₹1 Crore Ticket:** Composite score = **77.3**, Recommendation = **`APPROVE`**.
+- **₹20 Crore Ticket:** Composite score remains high, Exposure remains < 5% Net Worth -> Recommendation = **`APPROVE`**.
+- **₹28,310 Crore Ticket (~5% Net Worth):** Triggers concentration risk limit -> Recommendation flips automatically to **`APPROVE WITH CONDITIONS`**.
+- **Ticket ≥ 15% Net Worth or CAR < 11.9%:** Triggers hard veto -> Recommendation flips to **`DECLINE`**.
 
-They asked for a defensible lend/no-lend on a company I had to research myself. I built a Next.js credit desk on HDFC Bank that stamps Approve on ₹1 crore with sourced maths, shows where the filings disagree, and can re-stamp when the ticket or the feed changes.
+---
+
+## 🎙️ Live Round Interview Cheat-Sheet (Q&A Flashcards)
+
+> [!TIP]
+> Use these pre-scripted answers when interviewers ask live technical or domain questions during your evaluation.
+
+#### Q1: "Why did you choose HDFC Bank instead of a manufacturing company?"
+> *"Banks have standardized statutory disclosures filed with NSE/BSE and RBI. Underwriting a bank requires specialized financial intuition (CAR, CASA, NIM, CD Ratio) rather than boilerplate working capital ratios. It proves I understand domain-appropriate credit modeling."*
+
+#### Q2: "How does your app handle third-party API failures (e.g. Yahoo Finance API dying)?"
+> *"I decoupled live market price feeds from credit solvency logic. Yahoo market data (`HDFCBANK.NS`) runs through a dedicated service with a 5-minute TTL cache and a 6-second timeout. If Yahoo fails, Verdict serves cached data marked with `stale: true`, while the core underwriting engine continues running seamlessly from local statutory observations."*
+
+#### Q3: "Why is ₹1 Crore an instant 'Approve' without extra conditions?"
+> *"Because HDFC Bank's net worth is ₹5.66 lakh Crore. A ₹1 Cr facility represents 0.18 basis points of net worth and 7.67 percentage points of CAR capital buffer above RBI's statutory floor. Adding restrictive covenants on a ₹1 Cr ticket to a tier-1 bank would be unrealistic credit underwriting."*
+
+#### Q4: "What happens if a new quarter filing arrives?"
+> *"Verdict's data model is fully decoupled. I simply add the new quarter observations to `src/lib/data/observations.ts`. All downstream derived ratios, signal engines, scoring weights, and decision rules recompute automatically without touching UI code."*
+
+---
+
+## 🛠️ Summary Matrix of Delivered Requirements
+
+| Requirement | Implementation File | Verification & Status |
+| :--- | :--- | :--- |
+| Co. Selection & Data | [`src/lib/data/company.ts`](file:///c:/Users/91733/Downloads/versha/versha/credit-desk/src/lib/data/company.ts) | HDFC Bank Ltd ingested with 3-year audit history |
+| Provenance & Conflicts | [`src/lib/domain/provenance.ts`](file:///c:/Users/91733/Downloads/versha/versha/credit-desk/src/lib/domain/provenance.ts) | Discrepancies ranked by statutory trust hierarchy |
+| 6 Derived Signals | [`src/lib/domain/signals.ts`](file:///c:/Users/91733/Downloads/versha/versha/credit-desk/src/lib/domain/signals.ts) | Capital, CASA, NIM/PAT, CD, Asset Quality, Deposits |
+| Scoring Engine | [`src/lib/domain/scoring.ts`](file:///c:/Users/91733/Downloads/versha/versha/credit-desk/src/lib/domain/scoring.ts) | 5 weighted pillars totaling 100% |
+| Decision & Veto Logic | [`src/lib/domain/decision.ts`](file:///c:/Users/91733/Downloads/versha/versha/credit-desk/src/lib/domain/decision.ts) | Standard Approve, Conditions, and Veto Decline |
+| Resilience & Caching | [`src/lib/market/yahoo.ts`](file:///c:/Users/91733/Downloads/versha/versha/credit-desk/src/lib/market/yahoo.ts) | Stale fallback cache handling network dropouts |

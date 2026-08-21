@@ -22,4 +22,4 @@ https://www.hdfc.bank.in/content/dam/hdfcbankpws/in/en/pdf/about-us/financial-re
 
 Trust order is statutory filing > issuer deck > issuer press > broker > newspaper. Code: `TRUST_RANK` in `src/lib/data/sources.ts`. If two prints differ I do not average them.
 
-Caveats I will say: Q1 is limited review. Standalone I-GAAP. Bonus issue in FY26 so per-share history is messy — I barely use per-share. Slippages are broker.
+**Data Caveats:** Q1 is limited review. Standalone I-GAAP. Bonus issue in FY26 so per-share history is messy. Slippages are sourced from broker estimates.

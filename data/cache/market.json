@@ -1,0 +1,17 @@
+{
+  "savedAt": 1787285615211,
+  "quote": {
+    "symbol": "HDFCBANK.NS",
+    "price": 731.4,
+    "currency": "INR",
+    "changePct": 0.32921810699588167,
+    "dayHigh": 731.5,
+    "dayLow": 726.6,
+    "fiftyTwoWeekHigh": 1020.5,
+    "fiftyTwoWeekLow": 715.1,
+    "volume": 3987850,
+    "asOf": "2026-08-21T04:13:33.000Z",
+    "sourceId": "yahoo-hdfcbank",
+    "stale": false
+  }
+}

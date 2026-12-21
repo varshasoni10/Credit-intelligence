@@ -147,3 +147,4 @@ Detailed notes, methodology breakdowns, and architectural guides are available i
 - ⚙️ **[How It Works & System Architecture](./readme/how-it-works.md)** — Request pipeline, directory layout, code pointers, and API endpoint reference.
 - 📐 **[Scoring Methodology & Math Proofs](./readme/scoring.md)** — Pillar weighting formulas, key ratio definitions, veto rules, and confidence score haircut math.
 - 📂 **[Data Sources & Provenance Register](./readme/sources.md)** — Verified list of exchange filings, press decks, broker notes, and trust ranking rules.
+fix a typo in 
